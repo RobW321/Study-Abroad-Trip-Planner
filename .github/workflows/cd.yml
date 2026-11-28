@@ -1,33 +1,37 @@
 name: CD
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types:
-      - completed
+  push:
     branches:
       - main
-
-permissions:
-  contents: read
-  packages: write
-  id-token: write
 
 concurrency:
   group: production-deployment
   cancel-in-progress: false
 
 jobs:
+  ci:
+    name: Run CI
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+    permissions:
+      contents: read
+
   deploy:
     name: Deploy Application
-    if: github.event.workflow_run.conclusion == 'success'
+    needs: ci
+    if: needs.ci.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
 
     steps:
       - name: Checkout tested commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -45,7 +49,7 @@ jobs:
           context: .
           file: services/trips/Dockerfile
           push: true
-          tags: ghcr.io/robw321/trips-service:${{ github.event.workflow_run.head_sha }}
+          tags: ghcr.io/robw321/trips-service:${{ github.sha }}
           provenance: false
 
       - name: Build and push Expenses image
@@ -54,7 +58,7 @@ jobs:
           context: .
           file: services/expenses/Dockerfile
           push: true
-          tags: ghcr.io/robw321/expenses-service:${{ github.event.workflow_run.head_sha }}
+          tags: ghcr.io/robw321/expenses-service:${{ github.sha }}
           provenance: false
 
       - name: Log in to Azure
@@ -69,7 +73,7 @@ jobs:
           az containerapp update \
             --name rjwon-exstudents2026-trips \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
-            --image ghcr.io/robw321/trips-service:${{ github.event.workflow_run.head_sha }} \
+            --image ghcr.io/robw321/trips-service:${{ github.sha }} \
             --set-env-vars \
               DATABASE_URL=secretref:trips-db-connection \
               UI_ORIGIN=https://rjwonexstudents2026ui.z1.web.core.windows.net/
@@ -79,7 +83,7 @@ jobs:
           az containerapp update \
             --name rjwon-exstudents2026-expenses \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
-            --image ghcr.io/robw321/expenses-service:${{ github.event.workflow_run.head_sha }} \
+            --image ghcr.io/robw321/expenses-service:${{ github.sha }} \
             --set-env-vars \
               DATABASE_URL=secretref:expenses-db-connection \
               UI_ORIGIN=https://rjwonexstudents2026ui.z1.web.core.windows.net/
@@ -104,13 +108,13 @@ jobs:
 
       - name: Wait for Trips service health
         run: |
-          for i in {1..12}; do
+          for i in {1..18}; do
             if curl --fail --silent \
               https://rjwon-exstudents2026-trips.yellowglacier-275215f0.norwayeast.azurecontainerapps.io/health; then
               echo "Trips service is healthy."
               exit 0
             fi
-            echo "Trips service not ready. Attempt $i/12."
+            echo "Trips service not ready. Attempt $i/18."
             sleep 10
           done
           echo "Trips service failed its health check."
@@ -118,13 +122,13 @@ jobs:
 
       - name: Wait for Expenses service health
         run: |
-          for i in {1..12}; do
+          for i in {1..18}; do
             if curl --fail --silent \
               https://rjwon-exstudents2026-expenses.yellowglacier-275215f0.norwayeast.azurecontainerapps.io/health; then
               echo "Expenses service is healthy."
               exit 0
             fi
-            echo "Expenses service not ready. Attempt $i/12."
+            echo "Expenses service not ready. Attempt $i/18."
             sleep 10
           done
           echo "Expenses service failed its health check."

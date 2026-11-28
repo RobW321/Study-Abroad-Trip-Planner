@@ -1,22 +1,17 @@
-
-# yaml-language-server: $schema=./system.schema.json
 student: rjwon.exstudents2026
 prefix: rjwon-exstudents2026
-public_url: https://REPLACE-WITH-YOUR-DEPLOYED-UI-URL
-
+public_url: https://rjwonexstudents2026ui.z1.web.core.windows.net/
 ui:
   path: ui
   storage_account: rjwonexstudents2026ui
   calls:
-    - trips
-    - expenses
-
+  - trips
+  - expenses
 azure:
   resource_group: rg-rjwon-exstudents2026
   container_apps_environment: rjwon-exstudents2026-env
   sql_server: rjwon-exstudents2026-sql
-  registry: ghcr.io/REPLACE-WITH-YOUR-GITHUB-USERNAME
-
+  registry: ghcr.io/robw321
 services:
   trips:
     description: Manages study-abroad trips and their details.
@@ -43,8 +38,7 @@ services:
         description: Path to the legacy SQLite database used by the import script.
     azure:
       container_app: rjwon-exstudents2026-trips
-      sql_database: rjwon-exstudents2026-trips-db
-
+      sql_database: trips-db
   expenses:
     description: Manages expenses associated with study-abroad trips.
     path: services/expenses
@@ -69,15 +63,16 @@ services:
         default: studytrip.db
         description: Path to the legacy SQLite database used by the import script.
     calls:
-      - service: trips
-        url_env: TRIPS_URL
-        endpoints:
-          - GET /trips/{trip_id}
-        timeout_s: 5
-        on_failure: >
-          If the trip does not exist, return 404. If the Trips service is
-          unavailable, return 503. If the request times out, return 504.
-          The expense is not created when validation fails.
+    - service: trips
+      url_env: TRIPS_URL
+      endpoints:
+      - GET /trips/{trip_id}
+      timeout_s: 5
+      on_failure: 'If the trip does not exist, return 404. If the Trips service is
+        unavailable, return 503. If the request times out, return 504. The expense
+        is not created when validation fails.
+
+        '
     azure:
       container_app: rjwon-exstudents2026-expenses
-      sql_database: rjwon-exstudents2026-expenses-db
+      sql_database: expenses-db

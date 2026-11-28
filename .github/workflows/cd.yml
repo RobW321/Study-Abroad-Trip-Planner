@@ -49,7 +49,7 @@ jobs:
           context: .
           file: services/trips/Dockerfile
           push: true
-          tags: ghcr.io/robw321/trips-service:${{ github.sha }}
+          tags: ghcr.io/robw321/study-abroad-trip-planner-trips:${{ github.sha }}
           provenance: false
 
       - name: Build and push Expenses image
@@ -58,7 +58,7 @@ jobs:
           context: .
           file: services/expenses/Dockerfile
           push: true
-          tags: ghcr.io/robw321/expenses-service:${{ github.sha }}
+          tags: ghcr.io/robw321/study-abroad-trip-planner-expenses:${{ github.sha }}
           provenance: false
 
       - name: Log in to Azure
@@ -73,20 +73,23 @@ jobs:
           az containerapp update \
             --name rjwon-exstudents2026-trips \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
-            --image ghcr.io/robw321/trips-service:${{ github.sha }} \
+            --image ghcr.io/robw321/study-abroad-trip-planner-trips:${{ github.sha }} \
             --set-env-vars \
               DATABASE_URL=secretref:trips-db-connection \
-              UI_ORIGIN=https://rjwonexstudents2026ui.z1.web.core.windows.net/
+              UI_ORIGIN=https://rjwonexstudents2026ui.z1.web.core.windows.net \
+              SERVICE_VERSION=${{ github.sha }}
 
       - name: Deploy Expenses service
         run: |
           az containerapp update \
             --name rjwon-exstudents2026-expenses \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
-            --image ghcr.io/robw321/expenses-service:${{ github.sha }} \
+            --image ghcr.io/robw321/study-abroad-trip-planner-expenses:${{ github.sha }} \
             --set-env-vars \
               DATABASE_URL=secretref:expenses-db-connection \
-              UI_ORIGIN=https://rjwonexstudents2026ui.z1.web.core.windows.net/
+              UI_ORIGIN=https://rjwonexstudents2026ui.z1.web.core.windows.net \
+              SERVICE_VERSION=${{ github.sha }} \
+              TRIPS_URL=https://rjwon-exstudents2026-trips.yellowglacier-275215f0.norwayeast.azurecontainerapps.io
 
       - name: Configure frontend API URLs
         run: |

@@ -83,7 +83,7 @@ Status: Decided
 
 Context: The original application operated as a single Flask application with trip-planning and expense-tracking functionality. Assignment 2 required the application to be separated into independently deployable services while preserving the existing domain responsibilities. The main architectural question was where to establish the service boundary and how the two domains would communicate without sharing application code or directly accessing each other's databases.
 
-Decision: Split the application into two backend services: a Trips service and an Expenses service. The Trips service owns trip-related operations and data, while the Expenses service owns expense-related operations and data. The service boundary remains between the two domains, consistent with the original separation established in ADR-2. The existing domain seam held so there was no need to move it. Communication across the boundary also occurs through HTTP APIs. For example, when an expense is created, the Expenses service sends an HTTP request to the Trips service to verify that the referenced trip exists. The Expenses service does not directly access the Trips database. The Trips service does not directly access the Expenses database.
+Decision: Split the application into two backend services: a Trips service and an Expenses service. The Trips service owns trip-related operations and data, while the Expenses service owns expense-related operations and data. The service boundary remains between the two domains. The existing domain seam held so there was no need to move it. Communication across the boundary also occurs through HTTP APIs. For example, when an expense is created, the Expenses service sends an HTTP request to the Trips service to verify that the referenced trip exists. The Expenses service does not directly access the Trips database. The Trips service does not directly access the Expenses database.
 
 Alternatives considered: Keeping both domains inside one Flask application was considered, but this would not provide independent deployment or runtime isolation. Another option was allowing both services to share a database, but this would create unnecessary coupling and weaken the separation between the domains. A message broker was also considered as a possible communication mechanism, but direct HTTP communication was simpler and sufficient for the synchronous validation required by the application.
 
@@ -107,3 +107,41 @@ For recovery from a failed migration, the affected service should be stopped and
 Alternatives considered: Keeping a shared database would have preserved the original foreign key relationship, but it would prevent each service from having independent database ownership. Replacing the original tables instead of migrating them was rejected because it could result in data loss. Application startup schema creation was also rejected in favor of explicit, versioned migrations because migrations provide a controlled and traceable way to evolve the database.
 
 Consequences: Each service now controls its own database, credentials, and schema changes. This improves service independence and prevents one service from directly accessing the other service's data. However, referential integrity between trips and expenses is no longer enforced by a database foreign key. The HTTP validation performed by the Expenses service compensates for this loss when creating expenses, although it cannot provide the same guarantees as a cross-domain database transaction. Versioned migrations, preserved record IDs, and database backups provide a repeatable approach to schema changes and recovery.
+
+
+**## [8]. Use Serverless Azure Hosting with Scale-to-Zero**
+
+Date: 2026-11-28
+
+Status: Decided
+
+Context: The application needed a cloud deployment that could host the frontend and two independent backend services while keeping costs manageable for a student project with relatively low and unpredictable traffic. The deployment also needed persistent relational databases without paying for continuously running compute. Azure Container Apps and Azure SQL serverless provide this model, but scaling to zero introduces startup delays and database connection interruptions.
+
+Decision: Host the frontend as a static website in Azure Blob Storage, run the Trips and Expenses services as separate Azure Container Apps, and use separate Azure SQL serverless databases. The Container Apps use a minimum replica count of zero and a maximum of one replica each. Both SQL databases use serverless compute, with a 0.5 vCore minimum, 1 vCore maximum, and a 60-minute auto-pause delay. This reduces idle compute costs, but storage and other applicable resource charges continue while the databases are paused. The Container Apps environment also uses Log Analytics, which may incur monitoring costs.
+
+Scale-to-zero means the first request after inactivity may need to start a container. A paused SQL database must also resume before queries can complete. During these cold starts, requests may experience delays or temporary connection failures. The frontend therefore retries GET requests for temporary network failures and HTTP 502, 503, and 504 responses, while avoiding automatic POST retries to prevent duplicate operations. Database migrations are applied through the deployment process before the services are considered healthy. With a single replica, migrations must not run concurrently across multiple instances; deployment should ensure only one migration process operates against each database.
+
+At approximately 100 times the expected traffic, revisit the current limits rather than simply increasing them. Increase maximum replicas and database compute capacity based on measured demand, introduce connection pooling and appropriate request timeouts, and consider keeping minimum replicas above zero if cold-start latency becomes unacceptable. Add load testing, monitoring, and alerting to identify bottlenecks before increasing capacity.
+
+Alternatives considered: Continuously running containers and provisioned SQL databases would reduce cold-start delays but increase idle costs. Running both services in one container or sharing a database would reduce infrastructure complexity but weaken service isolation. A fully managed always-on hosting model was therefore rejected in favor of independently scalable services and serverless databases.
+
+Consequences: The deployment minimizes idle compute costs and allows each service to own its database independently. However, the application accepts cold-start latency, database resume delays, and temporary connection failures. The current one-replica configuration is appropriate for low traffic but is not designed for high availability or 100x demand. Scaling limits, database capacity, migration coordination, and monitoring must be revisited as usage grows.
+
+
+**## [9]. Gate Deployment Through CI and Test Service Boundaries**
+
+Date: 2026-11-28
+
+Status: Decided
+
+Context: Splitting the application into independent Trips and Expenses services introduced separate codebases, databases, and an HTTP dependency between services. Changes to one service could break its own functionality or its interaction with the other service. A CI pipeline was needed to catch these problems before deployment without making every test depend on live Azure infrastructure.
+
+Decision: Require the CI workflow to pass before deployment to `main`. CI runs the Trips and Expenses test suites independently, enforces a minimum 70% test coverage threshold, and performs linting, architecture and API specification validation, Semgrep security analysis, Snyk dependency checks, and Docker image builds. These gates cover application behavior, code quality, architectural boundaries, API compatibility, known security issues, and container buildability.
+
+The cross-seam test focuses on the HTTP boundary between the Expenses and Trips services. When an expense is created, the Expenses service must validate that its `trip_id` refers to an existing trip through the Trips service rather than relying on a database foreign key. The test verifies this interaction and the Expenses service's handling of the Trips service response, helping catch failures in the contract between the two services.
+
+CI deliberately does not require a live Azure deployment, real Azure SQL databases, or production Container Apps to run the test suites. It also does not attempt to reproduce production cold starts, test every possible interaction with external infrastructure, or perform 100x traffic load testing. Those concerns require separate deployment verification, monitoring, and performance testing.
+
+Alternatives considered: Relying only on manual testing was rejected because service-boundary and regression failures could reach production unnoticed. Running the entire test suite against live Azure resources on every change was also rejected because it would increase cost, introduce infrastructure dependencies, and make CI less predictable. Testing only each service independently was insufficient because it would not validate their HTTP integration.
+
+Consequences: The pipeline provides repeatable checks before deployment and catches many regressions, contract issues, and security problems early. The cross-seam test adds confidence that the two services communicate correctly without requiring a full cloud deployment. However, passing CI does not guarantee that the deployed application will work under real Azure conditions. Deployment health checks and manual verification remain necessary, while production-scale performance and resilience require separate testing.

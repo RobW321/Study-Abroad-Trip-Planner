@@ -186,8 +186,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Build Trips image
-        run: docker build -f services/trips/Dockerfile -t trips-service .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/trips/Dockerfile
+          push: false
+          tags: trips-service:${{ github.sha }}
+          provenance: false
 
       - name: Build Expenses image
-        run: docker build -f services/expenses/Dockerfile -t expenses-service .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/expenses/Dockerfile
+          push: false
+          tags: expenses-service:${{ github.sha }}
+          provenance: false

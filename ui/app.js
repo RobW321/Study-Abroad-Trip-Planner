@@ -9,13 +9,61 @@ function showMessage(message) {
     document.getElementById("message").textContent = message;
 }
 
+const SERVICE_STARTING_MESSAGE =
+    "The service is starting up or temporarily unavailable. Please wait a moment and try again.";
+
+const MAX_GET_ATTEMPTS = 5;
+
+function delay(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+async function apiFetch(url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const isGet = method === "GET";
+
+    const maxAttempts = isGet ? MAX_GET_ATTEMPTS : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        let response;
+
+        try {
+            response = await fetch(url, options);
+        } catch (error) {
+            if (attempt < maxAttempts) {
+                await delay(attempt * 5000);
+                continue;
+            }
+
+            throw new Error(SERVICE_STARTING_MESSAGE);
+        }
+
+        if ([502, 503, 504].includes(response.status)) {
+            if (attempt < maxAttempts) {
+                await delay(attempt * 5000);
+                continue;
+            }
+
+            throw new Error(SERVICE_STARTING_MESSAGE);
+        }
+
+        if (!response.ok && [502, 503, 504].includes(response.status)) {
+            throw new Error(SERVICE_STARTING_MESSAGE);
+        }
+
+        return response;
+    }
+
+    throw new Error(SERVICE_STARTING_MESSAGE);
+}
+
 
 
 async function loadTrips() {
     console.log("loadTrips() started");
 
     try {
-        const response = await fetch(`${TRIPS_API}/trips`);
+        const response = await apiFetch(`${TRIPS_API}/trips`);
 
         if (!response.ok) {
             throw new Error(`Trips service error: ${response.status}`);
@@ -71,8 +119,8 @@ async function loadTripDetails(tripId) {
 
     try {
         const [tripResponse, expenseResponse] = await Promise.all([
-            fetch(`${TRIPS_API}/trips/${tripId}`),
-            fetch(`${EXPENSES_API}/trips/${tripId}/expenses`)
+            apiFetch(`${TRIPS_API}/trips/${tripId}`),
+            apiFetch(`${EXPENSES_API}/trips/${tripId}/expenses`)
         ]);
 
         console.log("Trips response:", tripResponse.status);
@@ -156,7 +204,7 @@ document.getElementById("trip-form").addEventListener("submit", async event => {
     trip.planned_budget = Number(trip.planned_budget);
 
     try {
-        const response = await fetch(`${TRIPS_API}/trips`, {
+        const response = await apiFetch(`${TRIPS_API}/trips`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(trip)
@@ -193,7 +241,7 @@ document.getElementById("expense-form").addEventListener("submit", async event =
     expense.amount = Number(expense.amount);
 
     try {
-        const response = await fetch(`${EXPENSES_API}/expenses`, {
+        const response = await apiFetch(`${EXPENSES_API}/expenses`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(expense)

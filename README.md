@@ -1,360 +1,652 @@
-# Study-Abroad-Trip-Planner
+# Study Abroad Trip Planner
 
-A Flask and SQLite application for planning study-abroad trips and tracking their actual expenses against a planned budget.
+A cloud-native study-abroad trip planning and expense tracking application built with Flask, Azure SQL, Docker, and Azure Container Apps. The application separates trip planning and expense tracking into independent backend services, with a static frontend hosted on Azure Storage.
 
-## Overview
+This repository contains the application, automated testing, containerization, database migrations, and CI/CD infrastructure developed for Assignment 2.
 
-The Study-Abroad-Trip-Planner is a small monolithic application designed as the foundation for future DevOps work.
+---
 
-The application contains two distinct backend domains:
+## 1. Project Overview
 
-1. **Trip Planning**
+The Study Abroad Trip Planner helps users organize trips, manage planned budgets, and track actual expenses.
 
-   * Stores trip information.
-   * Stores the planned budget for each trip.
-   * Provides CRUD operations for trips.
+The application has two independent backend services:
 
-2. **Expense Tracking**
+1. **Trips Service**
+   - Creates, retrieves, updates, and deletes trip information.
+   - Stores trip destinations, dates, and planned budgets.
+   - Provides trip-related API endpoints.
 
-   * Stores expenses associated with a trip.
-   * Provides CRUD operations for expenses.
-   * Validates expense information.
+2. **Expenses Service**
+   - Creates, retrieves, updates, and deletes expenses.
+   - Associates expenses with trips.
+   - Stores expense descriptions, amounts, and categories.
 
-An application layer combines the two domains to provide a trip summary containing planned budget, actual spending, and remaining budget.
+The frontend communicates with both services through HTTP APIs. Each backend service owns its own database, allowing the services to be deployed and maintained independently.
 
-The application currently runs as a single Flask process backed by SQLite.
+### Technology Stack
 
-## Architecture
+| Component | Technology |
+|---|---|
+| Backend | Python, Flask |
+| Frontend | HTML, CSS, JavaScript |
+| Database | Azure SQL |
+| Database connectivity | pyodbc, Microsoft ODBC Driver 18 |
+| Database migrations | SQL migration scripts |
+| Containerization | Docker |
+| Container hosting | Azure Container Apps |
+| Static website hosting | Azure Storage Static Website |
+| CI/CD | GitHub Actions |
+| Container registry | GitHub Container Registry (GHCR) |
+| Authentication | Azure Managed Identity and GitHub OIDC |
+| Testing | pytest, pytest-cov |
+| Security analysis | Semgrep, Snyk |
 
-```text
-                    Flask API
-                        |
-             +----------+----------+
-             |                     |
-          GET /              GET /trips/<id>
-             |                     |
-       Trip Planning       Application Layer
-             |                     |
-             |              +------+------+
-             |              |             |
-             |        Trip Planning   Expense Tracking
-             |              |             |
-             +--------------+-------------+
-                            |
-                          SQLite
-```
+---
 
-### Trip Planning Domain
+## 2. System Architecture
 
-Located in:
-
-```text
-trips/
-    model.py
-    service.py
-```
-
-The Trip domain owns trip information and planned budgets.
-
-### Expense Tracking Domain
-
-Located in:
+The application follows a microservices architecture. The frontend is hosted separately from the backend services, and each service maintains its own database.
 
 ```text
-expenses/
-    model.py
-    service.py
+                       Users
+                         |
+                         v
+              Azure Storage Static Website
+                    HTML / CSS / JS
+                         |
+                +--------+--------+
+                |                 |
+                v                 v
+          Trips Service     Expenses Service
+          Flask API          Flask API
+          Port 5001          Port 5002
+                |                 |
+                v                 v
+           Azure SQL          Azure SQL
+            trips-db         expenses-db
 ```
 
-The Expense domain owns actual expense information.
+### Trips Service
 
-### Application Layer
+The Trips Service is responsible for trip planning and planned budgets.
 
-Located in:
+It runs as an independent Flask application in its own Azure Container App and connects exclusively to the Trips database.
 
-```text
-application/trip_summary.py
-```
+### Expenses Service
 
-The application layer coordinates the two domains without moving domain-specific database logic into the other domain.
+The Expenses Service manages expenses associated with trips.
 
-For example:
+It runs independently from the Trips Service and connects exclusively to the Expenses database.
 
-```text
-Planned budget:   $5,000
-Actual expenses:  $1,200
-Remaining budget: $3,800
-```
+### Frontend
 
-## Database
+The frontend is a static HTML, CSS, and JavaScript application.
 
-The application uses SQLite.
+It is hosted using Azure Storage Static Website hosting. Its API endpoints are configured through `ui/config.js`, allowing the frontend to communicate with the deployed backend services.
 
-The database contains two primary tables:
+### Service Communication and CORS
 
-### `trips`
+Both Flask services implement CORS handling in their application code.
 
-| Column           | Description             |
-| ---------------- | ----------------------- |
-| `id`             | Primary key             |
-| `name`           | Trip name               |
-| `destination`    | Trip destination        |
-| `start_date`     | Trip start date         |
-| `end_date`       | Trip end date           |
-| `planned_budget` | Planned spending budget |
+The allowed frontend origin is supplied through the `UI_ORIGIN` environment variable. The services allow the `Content-Type` request header and the required HTTP methods.
 
-### `expenses`
+CORS is handled in the Flask applications rather than through Azure Container Apps ingress CORS configuration.
 
-| Column        | Description                        |
-| ------------- | ---------------------------------- |
-| `id`          | Primary key                        |
-| `trip_id`     | Foreign key referencing `trips.id` |
-| `description` | Expense description                |
-| `amount`      | Expense amount                     |
-| `category`    | Expense category                   |
+---
 
-Each trip can have multiple expenses.
+## 3. Repository Structure
 
-## Project Structure
+The main project components are organized as follows:
 
 ```text
 Study-Abroad-Trip-Planner/
-├── application/
-│   ├── __init__.py
-│   └── trip_summary.py
-├── database/
-│   ├── __init__.py
-│   ├── connection.py
-│   └── db.py
-├── expenses/
-│   ├── __init__.py
-│   ├── model.py
-│   └── service.py
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       └── cd.yml
+├── services/
+│   ├── trips/
+│   │   ├── Dockerfile
+│   │   ├── migrations/
+│   │   └── ...
+│   └── expenses/
+│       ├── Dockerfile
+│       ├── migrations/
+│       └── ...
+├── ui/
+│   ├── app.js
+│   ├── config.js
+│   ├── Dockerfile
+│   ├── index.html
+│   └── styles.css
 ├── tests/
-│   ├── test_database.py
-│   ├── test_expenses.py
-│   ├── test_trip_summary.py
-│   └── test_trips.py
-├── trips/
-│   ├── __init__.py
-│   ├── model.py
-│   └── service.py
 ├── ADR.md
 ├── AI_Usage.md
 ├── README.md
-├── app.py
 └── requirements.txt
 ```
 
-## Requirements
+The Trips and Expenses services have separate application code, Dockerfiles, database migration directories, and database configurations.
 
-The application uses:
+---
 
-* Python
-* Flask
-* SQLite
-* pytest
-* pytest-cov
+## 4. Database Design and Migrations
 
-Install dependencies with:
+The application uses two separate Azure SQL databases.
+
+| Database | Service | Application user |
+|---|---|---|
+| `trips-db` | Trips Service | `trips_app` |
+| `expenses-db` | Expenses Service | `expenses_app` |
+
+Each service connects only to its own database.
+
+### Database permissions
+
+Each application user has the following database roles:
+
+- `db_ddladmin`: Allows the application user to execute database schema changes required by migrations.
+- `db_datareader`: Allows reading database records.
+- `db_datawriter`: Allows inserting, updating, and deleting records.
+
+The users are separate contained database users. Their passwords are not stored in the repository.
+
+### Database migrations
+
+Database schema changes are managed through versioned SQL migration scripts.
+
+**Trips migrations:**
+
+- `V1__create_trips_table.sql`
+- `V2__add_notes_to_trips.sql`
+
+**Expenses migrations:**
+
+- `V1__create_expenses_table.sql`
+
+Each service has a migration runner that:
+
+1. Creates the `schema_migrations` tracking table if it does not exist.
+2. Checks which migrations have already been applied.
+3. Executes unapplied migration scripts in sorted order.
+4. Records successfully applied migrations.
+5. Commits successful changes and rolls back failed migrations.
+
+Migrations are executed separately from normal application startup.
+
+Both services' initial migrations were successfully executed against their respective Azure SQL databases.
+
+### Database connectivity
+
+The services use `pyodbc` and Microsoft ODBC Driver 18 for SQL Server.
+
+The database connection string is supplied through the `DATABASE_URL` environment variable. Azure Container Apps receives this value through a secret reference rather than a plaintext environment variable.
+
+Azure SQL connections use encrypted connections.
+
+---
+
+## 5. Azure Infrastructure
+
+The application is deployed using Azure resources under an Azure for Students subscription.
+
+### Subscription and region selection
+
+The active subscription is **Azure for Students**.
+
+Azure Policy restricts the available deployment regions. The allowed deployment regions were inspected before provisioning resources.
+
+The resource group and application resources were created in the following locations:
+
+| Resource | Region |
+|---|---|
+| Resource group | Spain Central |
+| Storage account | Norway East |
+| Container Apps environment | Norway East |
+| Trips Container App | Norway East |
+| Expenses Container App | Norway East |
+| SQL Server | Denmark East |
+| Trips database | Denmark East |
+| Expenses database | Denmark East |
+
+The resources were split across regions because the applicable subscription and IE management-group policies had different allowed-location restrictions. The SQL free offer was also unavailable in the originally selected region.
+
+### Resource group
+
+The resource group containing the Assignment 2 infrastructure is:
+
+`rg-rjwon-exstudents2026`
+
+It contains the new Storage account, Container Apps environment and applications, SQL Server, and managed identity.
+
+### Registered resource providers
+
+The following Azure resource providers were registered:
+
+- `Microsoft.App`
+- `Microsoft.OperationalInsights`
+- `Microsoft.Sql`
+- `Microsoft.Storage`
+- `Microsoft.ManagedIdentity`
+
+### Azure Storage Static Website
+
+The frontend is hosted using an Azure StorageV2 account with Standard_LRS redundancy.
+
+| Setting | Value |
+|---|---|
+| Storage account | `rjwonexstudents2026ui` |
+| Account type | StorageV2 |
+| SKU | Standard_LRS |
+| Static website | Enabled |
+| Index document | `index.html` |
+
+The public frontend endpoint is:
+
+https://rjwonexstudents2026ui.z1.web.core.windows.net/
+
+The frontend is uploaded to the `$web` container by the CD workflow.
+
+### Azure SQL Server
+
+The SQL Server is:
+
+`rjwon-exstudents2026-sql`
+
+Its fully qualified domain name is:
+
+`rjwon-exstudents2026-sql.database.windows.net`
+
+Two independent databases were created:
+
+- `trips-db`
+- `expenses-db`
+
+Both databases use:
+
+| Setting | Configuration |
+|---|---|
+| Edition | General Purpose |
+| Compute model | Serverless |
+| Hardware family | Gen5 |
+| Minimum vCores | 0.5 |
+| Maximum vCores | 1 |
+| Maximum storage | 32 GB |
+| Backup redundancy | Locally redundant |
+| Auto-pause delay | 60 minutes |
+
+**Free offer note:** The Azure SQL free offer could not be provisioned under the available subscription and region restrictions. The databases were therefore created using the regular pay-as-you-go serverless configuration. These databases are billable resources. Compute can pause when idle, but storage and other applicable charges may still apply.
+
+### SQL firewall
+
+The SQL Server firewall includes:
+
+- An Azure services access rule.
+- A temporary local IP access rule used during database administration and migration setup.
+
+The temporary local IP rule was used to configure database users and execute migrations. It should be removed when no longer required.
+
+### Azure Container Apps
+
+The Container Apps environment is:
+
+`rjwon-exstudents2026-env`
+
+It is deployed in Norway East.
+
+Azure automatically created a Log Analytics workspace for container logging. This workspace is retained as part of the Container Apps environment.
+
+Two Container Apps run the backend services:
+
+| Setting | Trips | Expenses |
+|---|---|---|
+| Container App | `rjwon-exstudents2026-trips` | `rjwon-exstudents2026-expenses` |
+| Target port | 5001 | 5002 |
+| Ingress | External | External |
+| Minimum replicas | 0 | 0 |
+| Maximum replicas | 1 | 1 |
+| CPU | 0.25 | 0.25 |
+| Memory | 0.5 GiB | 0.5 GiB |
+
+The applications were initially created using the Azure quickstart placeholder image. The CD pipeline replaces these images with the application images published to GitHub Container Registry.
+
+**Trips Service URL:**
+
+https://rjwon-exstudents2026-trips.yellowglacier-275215f0.norwayeast.azurecontainerapps.io/
+
+**Expenses Service URL:**
+
+https://rjwon-exstudents2026-expenses.yellowglacier-275215f0.norwayeast.azurecontainerapps.io/
+
+Both services expose a `/health` endpoint that checks database connectivity.
+
+### Container App environment variables and secrets
+
+Both Container Apps use environment variables to configure their runtime behavior.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Database connection string, supplied through an Azure secret reference |
+| `UI_ORIGIN` | Allowed frontend origin for CORS |
+
+The database connection strings are stored as Container Apps secrets:
+
+- Trips: `trips-db-connection`
+- Expenses: `expenses-db-connection`
+
+The `DATABASE_URL` environment variable references the corresponding secret using Azure's `secretref:` syntax.
+
+Database passwords are never committed to GitHub or stored in the README.
+
+---
+
+## 6. GitHub Actions and Azure Authentication
+
+GitHub Actions automates testing, Docker image builds, and deployment.
+
+The repository uses a user-assigned managed identity to authenticate GitHub Actions to Azure without storing a long-lived Azure client secret.
+
+### Managed identity
+
+The managed identity is:
+
+`rjwon-exstudents2026-github`
+
+It has the **Contributor** role scoped only to:
+
+`rg-rjwon-exstudents2026`
+
+This limits the identity's resource-management permissions to the Assignment 2 resource group.
+
+### Federated credentials
+
+The managed identity has a federated credential configured with:
+
+| Setting | Value |
+|---|---|
+| Issuer | `https://token.actions.githubusercontent.com` |
+| Subject | `repo:RobW321/Study-Abroad-Trip-Planner:ref:refs/heads/main` |
+| Audience | `api://AzureADTokenExchange` |
+
+GitHub Actions obtains an OIDC token, which Azure exchanges for an access token associated with the managed identity.
+
+This avoids storing an Azure client secret in GitHub.
+
+### Storage permissions
+
+The managed identity also has the **Storage Blob Data Contributor** role on the frontend Storage account.
+
+This allows the deployment workflow to upload the static website files to the `$web` container.
+
+---
+
+## 7. GitHub Repository Configuration
+
+GitHub Actions uses repository secrets and variables to configure Azure authentication and identify the deployment resources.
+
+### Repository secrets
+
+The following secrets are configured under:
+
+GitHub → Repository Settings → Secrets and variables → Actions.
+
+| Secret | Purpose |
+|---|---|
+| `AZURE_CLIENT_ID` | Managed identity client ID |
+| `AZURE_TENANT_ID` | Azure tenant ID |
+| `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+| `TRIPS_DB_PASSWORD` | Trips database application password |
+| `EXPENSES_DB_PASSWORD` | Expenses database application password |
+
+Database passwords are stored only as GitHub Actions secrets and Azure Container Apps secrets. They are never committed to the repository.
+
+### Repository variables
+
+| Variable | Value |
+|---|---|
+| `PREFIX` | `rjwon-exstudents2026` |
+| `RESOURCE_GROUP` | `rg-rjwon-exstudents2026` |
+| `UI_STORAGE` | `rjwonexstudents2026ui` |
+
+---
+
+## 8. Continuous Integration and Deployment
+
+The repository uses two GitHub Actions workflows:
+
+- `.github/workflows/ci.yml`
+- `.github/workflows/cd.yml`
+
+### Continuous Integration
+
+The CI workflow validates the application before deployment.
+
+It includes:
+
+1. Trips service tests.
+2. Expenses service tests.
+3. Test coverage checks requiring at least 70% coverage.
+4. Linting.
+5. Architecture and API specification validation.
+6. Semgrep static application security testing.
+7. Snyk software composition analysis.
+8. Docker image builds for both backend services.
+
+The CI Docker builds use Docker Buildx and build both service images without publishing them.
+
+### Continuous Deployment
+
+The CD workflow deploys the application after a successful CI run on the `main` branch.
+
+Its deployment process is:
+
+1. Check out the exact commit that passed CI.
+2. Authenticate to GitHub Container Registry.
+3. Build and push the Trips Docker image.
+4. Build and push the Expenses Docker image.
+5. Authenticate to Azure using `azure/login` and the managed identity's OIDC credentials.
+6. Update the Trips Container App with the new image and its environment configuration.
+7. Update the Expenses Container App with the new image and its environment configuration.
+8. Generate the production `ui/config.js` file containing both service URLs.
+9. Upload the frontend directory to the Azure Storage `$web` container.
+10. Retry the Trips `/health` endpoint until it succeeds or the deployment times out.
+11. Retry the Expenses `/health` endpoint until it succeeds or the deployment times out.
+
+The container images are tagged using the commit SHA:
+
+```text
+ghcr.io/robw321/trips-service:<commit-sha>
+ghcr.io/robw321/expenses-service:<commit-sha>
+```
+
+The Docker build-and-push steps use:
+
+```yaml
+provenance: false
+```
+
+This avoids image provenance metadata causing image-pull compatibility issues with Azure Container Apps.
+
+### Frontend production configuration
+
+During deployment, the workflow generates:
+
+```javascript
+window.APP_CONFIG = {
+  TRIPS_API_URL: "https://rjwon-exstudents2026-trips.yellowglacier-275215f0.norwayeast.azurecontainerapps.io",
+  EXPENSES_API_URL: "https://rjwon-exstudents2026-expenses.yellowglacier-275215f0.norwayeast.azurecontainerapps.io"
+};
+```
+
+This production configuration is generated in the workflow rather than committed over the local development configuration.
+
+### GitHub Container Registry
+
+The backend Docker images are published to GitHub Container Registry.
+
+Azure Container Apps must be able to pull these images. The packages should be configured as public in GitHub's package settings after their first publication, as required by the assignment deployment process.
+
+### Deployment health checks
+
+Both services expose `/health` endpoints.
+
+The CD workflow retries each health endpoint up to 12 times, with a 10-second delay between attempts.
+
+A successful HTTP response indicates that the service is running and can connect to its database. If the health endpoint does not succeed within the retry window, the deployment job fails.
+
+### Workflow trigger implementation
+
+The current CD workflow uses GitHub's `workflow_run` event to start deployment after the CI workflow completes successfully on `main`.
+
+The assignment guide specifies an alternative architecture in which the CD workflow calls CI through `workflow_call`. The current workflow implementation should be aligned with that requirement before treating the workflow architecture as fully compliant.
+
+---
+
+## 9. Database Availability and Cold Starts
+
+The Azure SQL databases and Container Apps use serverless and scale-to-zero configurations to reduce idle compute usage.
+
+When a database has been paused, the first application request may take longer because Azure SQL must resume the database.
+
+During this period, the service may temporarily fail to establish a database connection. Azure Container Apps may also temporarily return a `503` response while the container starts.
+
+The `/health` endpoints check database connectivity, and the CD workflow retries them to allow time for the application and database to become ready.
+
+The frontend should provide a clear retry or starting-up message when a service is temporarily unavailable.
+
+---
+
+## 10. Local Development
+
+The application can be developed locally without deploying to Azure.
+
+### Requirements
+
+- Python
+- Docker
+- Git
+
+Install Python dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Running the Application
+The local frontend configuration in `ui/config.js` points to the local backend service addresses:
 
-The application starts with:
+```javascript
+window.APP_CONFIG = {
+  TRIPS_API_URL: "http://localhost:5001",
+  EXPENSES_API_URL: "http://localhost:5002"
+};
+```
+
+Run the backend services using their respective application entry points and configured ports.
+
+The Trips service listens on port `5001`, and the Expenses service listens on port `5002`.
+
+The frontend can be served locally using a static file server.
+
+### Docker builds
+
+Build the Trips image:
 
 ```bash
-python app.py
+docker build \
+  -f services/trips/Dockerfile \
+  -t trips-service .
 ```
 
-By default, Flask listens on port `5000`.
-
-A different port can be supplied using the `PORT` environment variable:
+Build the Expenses image:
 
 ```bash
-PORT=5001 python app.py
+docker build \
+  -f services/expenses/Dockerfile \
+  -t expenses-service .
 ```
 
-The application binds to:
+The Dockerfiles install the Microsoft ODBC Driver 18 and the Python dependencies required by each service.
 
-```text
-0.0.0.0
-```
+---
 
-so it can accept connections from a container or other host.
+## 11. Testing
 
-## Database Location
+The backend services use pytest for automated testing.
 
-The SQLite database is stored as:
+The CI workflow runs the test suites independently and enforces a minimum coverage threshold of 70%.
 
-```text
-studytrip.db
-```
+Additional CI checks validate application architecture, API specifications, linting, and security.
 
-By default it is created in the current directory.
+Run the relevant test suites locally using the repository's configured pytest commands.
 
-The directory can be configured using the `DATA_DIR` environment variable:
+---
 
-```bash
-DATA_DIR=./data python app.py
-```
+## 12. Professor Read Access
 
-The resulting database path is:
+The following IE University accounts have been assigned the Azure **Reader** role on the Assignment 2 resource group:
 
-```text
-./data/studytrip.db
-```
+| Account | Role |
+|---|---|
+| `amartini@faculty.ie.edu` | Reader |
+| `bserra@faculty.ie.edu` | Reader |
 
-No external database is required.
+The role assignments are scoped to:
 
-## API Endpoints
+`rg-rjwon-exstudents2026`
 
-### Get all trips
+This allows the professors to inspect the Azure deployment and its resources without granting permission to modify them.
 
-```http
-GET /
-```
+---
 
-Example:
+## 13. Security and Configuration Practices
 
-```bash
-curl http://localhost:5000/
-```
+The deployment follows these security practices:
 
-Example response:
+- Azure authentication uses GitHub OIDC and a user-assigned managed identity.
+- The managed identity's Contributor permission is scoped to the Assignment 2 resource group.
+- The managed identity receives separate Storage Blob Data Contributor access to the frontend Storage account.
+- Database connection strings are stored as Azure Container Apps secrets.
+- Database passwords are stored in GitHub Actions secrets.
+- Application database users are separated by service.
+- The frontend origin is configured through environment variables.
+- Static analysis and dependency security checks run in CI.
+- Credentials and passwords are not committed to the repository.
 
-```json
-{
-  "trips": [
-    {
-      "id": 1,
-      "name": "Barcelona Trip",
-      "destination": "Barcelona",
-      "start_date": "2026-10-03",
-      "end_date": "2026-10-05",
-      "planned_budget": 500.0
-    }
-  ]
-}
-```
+---
 
-### Get a trip summary
+## 14. Assignment 2 Deployment Resources
 
-```http
-GET /trips/<trip_id>
-```
+| Resource | Azure name |
+|---|---|
+| Resource group | `rg-rjwon-exstudents2026` |
+| Storage account | `rjwonexstudents2026ui` |
+| SQL Server | `rjwon-exstudents2026-sql` |
+| Trips database | `trips-db` |
+| Expenses database | `expenses-db` |
+| Container Apps environment | `rjwon-exstudents2026-env` |
+| Trips Container App | `rjwon-exstudents2026-trips` |
+| Expenses Container App | `rjwon-exstudents2026-expenses` |
+| Managed identity | `rjwon-exstudents2026-github` |
 
-Example:
+**Frontend URL:**
 
-```bash
-curl http://localhost:5000/trips/1
-```
+https://rjwonexstudents2026ui.z1.web.core.windows.net/
 
-The response includes:
+**Trips API:**
 
-* Trip information
-* Planned budget
-* Expenses
-* Total actual expenses
-* Remaining budget
+https://rjwon-exstudents2026-trips.yellowglacier-275215f0.norwayeast.azurecontainerapps.io/
 
-For example:
+**Expenses API:**
 
-```json
-{
-  "trip": {
-    "id": 1,
-    "name": "Barcelona Trip",
-    "destination": "Barcelona",
-    "start_date": "2026-10-03",
-    "end_date": "2026-10-05",
-    "planned_budget": 500.0
-  },
-  "expenses": [],
-  "total_expenses": 0,
-  "remaining_budget": 500.0
-}
-```
+https://rjwon-exstudents2026-expenses.yellowglacier-275215f0.norwayeast.azurecontainerapps.io/
 
-A nonexistent trip returns HTTP `404`.
+---
 
-## Testing
+## 15. Important Deployment Notes
 
-Run the complete test suite:
-
-```bash
-python -m pytest
-```
-
-The final test suite contains:
-
-```text
-21 passed
-```
-
-Run the test suite with coverage:
-
-```bash
-python -m pytest --cov=. --cov-report=term-missing
-```
-
-The final measured coverage is:
-
-```text
-96%
-```
-
-This exceeds the assignment requirement of at least 70% coverage.
-
-Testing focuses primarily on:
-
-* Trip business logic
-* Expense business logic
-* SQLite database behavior
-* CRUD operations
-* Invalid input and edge cases
-* Cross-domain trip summaries
-* Planned-budget calculations
-
-## Architecture Decisions
-
-The major architectural decisions are documented in `ADR.md`.
-
-The five required decisions cover:
-
-1. Backend language and framework
-2. Domain boundaries
-3. SQLite schema
-4. Testing approach
-5. A deliberately excluded feature
-
-## AI Usage
-
-AI was used during development for implementation guidance, debugging, architectural discussion, testing, and documentation.
-
-The detailed AI interaction log is available in:
-
-```text
-AI_Usage.md
-```
-
-## Project Scope
-
-This assignment intentionally remains a small monolithic application.
-
-The project does **not** include:
-
-* Docker
-* Docker Compose
-* CI workflows
-* Infrastructure as Code
-* External databases
-* External caches
-* Message brokers
-* Background workers
-* Authentication
-
-These features are outside the scope of this assignment and can be considered in later DevOps work.
+- The Azure SQL databases were provisioned using regular pay-as-you-go serverless pricing because the free offer was unavailable.
+- The resource regions reflect the actual Azure Policy restrictions applied to the subscription.
+- The Azure Log Analytics workspace created with the Container Apps environment should be retained.
+- Database passwords and other credentials must never be added to this README or committed to Git.
+- After the initial deployment, application changes should be delivered through the CI/CD pipeline rather than manually updating the deployed application resources.

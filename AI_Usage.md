@@ -523,4 +523,37 @@ The frontend uses its request-handling logic to communicate with the independent
 
 ---
 
+## 19. Automatic Database Migrations During Service Startup
+
+**Commit:** de2ab9c
+**Tool:** ChatGPT
+
+**Prompt**
+
+Help configure the Trips and Expenses Dockerfiles so that each service automatically runs its database migration process before starting Gunicorn. Preserve the existing versioned migration system, ensure that a failed migration prevents the application from starting, and verify that the changes work with the existing Docker Compose setup.
+
+**Disposition**
+
+Accepted
+
+**What changed and why (if modified):**
+
+Both service Dockerfiles were updated so their startup commands execute the corresponding migration module before launching Gunicorn.
+
+The Trips service runs `python -m services.trips.migrate`, while the Expenses service runs `python -m services.expenses.migrate`. Gunicorn starts only if the migration command succeeds. The commands use `exec` when launching Gunicorn so that the server process receives container signals correctly.
+
+The existing Docker Compose migration containers were retained. No changes were made to the versioned SQL migration files or existing database records.
+
+**How this works (in my own words):**
+
+When a service container starts, its migration process checks the database's `schema_migrations` table to determine which migrations have already been applied. It applies any outstanding migrations in version order and records each successful migration.
+
+If all migrations succeed, the container starts Gunicorn and begins serving requests. If a migration fails, the startup command stops before Gunicorn launches. This prevents the service from accepting requests with an incomplete database schema.
+
+The migration history also makes the process idempotent. The existing Docker Compose migration containers and the application startup commands can both invoke the migration process without applying the same migration repeatedly.
+
+Both services were rebuilt and recreated using the local Docker Compose environment. Their logs confirmed that previously applied migrations were skipped, migration execution completed, and Gunicorn started afterward. Both health endpoints returned HTTP 200, and existing trip and expense records remained available.
+
+---
+
 **Note on GitHub Actions execution:** The workflow configuration was implemented and locally validated, but hosted GitHub Actions runs were blocked by an account billing restriction during this work. The entries above describe the intended CI/CD behavior and implementation, not a claim that every hosted workflow or deployment completed successfully.

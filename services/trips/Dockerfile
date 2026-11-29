@@ -22,7 +22,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY services/__init__.py ./services/__init__.py
 COPY services/trips/ ./services/trips/
-COPY database/ ./database/
 
 # Run as a non-root user
 RUN useradd --create-home appuser \
@@ -31,4 +30,4 @@ USER appuser
 
 EXPOSE 5001
 
-CMD ["python", "-m", "services.trips.app"]
+CMD ["sh", "-c", "python -m services.trips.migrate && exec gunicorn --bind 0.0.0.0:5001 --workers 1 --threads 4 --timeout 90 --access-logfile - --error-logfile - services.trips.app:app"]

@@ -1,22 +1,21 @@
-import os
 import logging
+import os
 import time
 
-from flask import Flask, jsonify, request, g
+from flask import Flask, g, jsonify, request
 
 from .database import get_connection
 from .model import Expense
 from .service import (
+    TripNotFoundError,
+    TripsServiceTimeoutError,
+    TripsServiceUnavailableError,
     create_expense,
+    delete_expense,
     get_expense,
     get_expenses_for_trip,
     update_expense,
-    delete_expense,
-    TripNotFoundError,
-    TripsServiceUnavailableError,
-    TripsServiceTimeoutError,
 )
-
 
 app = Flask(__name__)
 
@@ -61,6 +60,7 @@ def expense_to_dict(expense):
     }
 
 
+
 @app.route("/health", methods=["GET"])
 def health():
     try:
@@ -76,15 +76,18 @@ def health():
         return jsonify({
             "status": "healthy",
             "database": "connected",
-            "version": "1.0.0"
+            "version": os.environ.get("SERVICE_VERSION", "dev"),
         }), 200
 
     except Exception:
+        app.logger.exception("Database health check failed")
+
         return jsonify({
             "status": "unhealthy",
             "database": "disconnected",
-            "version": "1.0.0"
+            "version": os.environ.get("SERVICE_VERSION", "dev"),
         }), 503
+
 
 
 @app.get("/expenses/<int:expense_id>")
@@ -194,5 +197,5 @@ def remove_expense(expense_id):
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5002))
-    app.run(host="0.0.0.0", port=port)
+    port = int(os.environ.get("PORT", "5002"))
+    app.run(host="127.0.0.1", port=port)

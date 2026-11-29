@@ -12,7 +12,7 @@ function showMessage(message) {
 const SERVICE_STARTING_MESSAGE =
     "The service is starting up or temporarily unavailable. Please wait a moment and try again.";
 
-const MAX_GET_ATTEMPTS = 5;
+const MAX_GET_ATTEMPTS = 7;
 
 function delay(milliseconds) {
     return new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -20,9 +20,7 @@ function delay(milliseconds) {
 
 async function apiFetch(url, options = {}) {
     const method = (options.method || "GET").toUpperCase();
-    const isGet = method === "GET";
-
-    const maxAttempts = isGet ? MAX_GET_ATTEMPTS : 1;
+    const maxAttempts = method === "GET" ? MAX_GET_ATTEMPTS : 1;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         let response;
@@ -30,34 +28,37 @@ async function apiFetch(url, options = {}) {
         try {
             response = await fetch(url, options);
         } catch (error) {
-            if (attempt < maxAttempts) {
-                await delay(attempt * 5000);
-                continue;
+            if (attempt === maxAttempts) {
+                throw new Error(SERVICE_STARTING_MESSAGE);
             }
 
-            throw new Error(SERVICE_STARTING_MESSAGE);
+            console.warn(
+                `Network error. Retrying (${attempt}/${maxAttempts - 1})...`,
+                error
+            );
         }
 
-        if ([502, 503, 504].includes(response.status)) {
-            if (attempt < maxAttempts) {
-                await delay(attempt * 5000);
-                continue;
+        if (response) {
+            if (![502, 503, 504].includes(response.status)) {
+                return response;
             }
 
-            throw new Error(SERVICE_STARTING_MESSAGE);
+            if (attempt === maxAttempts) {
+                throw new Error(SERVICE_STARTING_MESSAGE);
+            }
+
+            console.warn(
+                `Request failed with ${response.status}. ` +
+                `Retrying (${attempt}/${maxAttempts - 1})...`
+            );
         }
 
-        if (!response.ok && [502, 503, 504].includes(response.status)) {
-            throw new Error(SERVICE_STARTING_MESSAGE);
-        }
-
-        return response;
+        const retryDelay = 1000 * (2 ** (attempt - 1));
+        await delay(retryDelay);
     }
 
     throw new Error(SERVICE_STARTING_MESSAGE);
 }
-
-
 
 async function loadTrips() {
     console.log("loadTrips() started");

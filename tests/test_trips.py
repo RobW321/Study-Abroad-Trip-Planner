@@ -1,16 +1,15 @@
 import os
-from database import connection
 
+from database import connection
 from database.connection import initialize_database
 from trips.model import Trip
 from trips.service import (
     create_trip,
-    get_trip,
-    get_all_trips,
-    update_trip,
     delete_trip,
+    get_all_trips,
+    get_trip,
+    update_trip,
 )
-
 
 TEST_DATABASE = "test_studytrip.db"
 

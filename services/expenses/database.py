@@ -1,7 +1,11 @@
+import logging
 import os
-from urllib.parse import urlparse, parse_qs, unquote
+import time
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pyodbc
+
+logger = logging.getLogger(__name__)
 
 
 def get_connection():
@@ -24,7 +28,6 @@ def get_connection():
     )[0]
 
     server = parsed.hostname
-
     if parsed.port:
         server = f"{server},{parsed.port}"
 
@@ -36,7 +39,23 @@ def get_connection():
         f"PWD={unquote(parsed.password or '')};"
         f"Encrypt=yes;"
         f"TrustServerCertificate={trust_certificate};"
-        f"Connection Timeout=5;"
+        f"Connection Timeout=15;"
     )
 
-    return pyodbc.connect(connection_string)
+    for attempt in range(1, 4):
+        try:
+            return pyodbc.connect(connection_string)
+        except pyodbc.Error:
+            if attempt == 3:
+                logger.exception(
+                    "Database connection failed after 3 attempts"
+                )
+                raise
+
+            delay = 2 ** attempt
+            logger.warning(
+                "Database connection attempt %s failed; retrying in %s seconds",
+                attempt,
+                delay,
+            )
+            time.sleep(delay)

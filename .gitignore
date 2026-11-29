@@ -8,3 +8,4 @@ data/*.db
 studytrip.db
 .coverage
 .env
+sqlserver-data-backup.tar.gz

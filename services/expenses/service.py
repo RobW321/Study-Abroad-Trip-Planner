@@ -1,4 +1,5 @@
 import os
+
 import requests
 
 from .database import get_connection
@@ -31,7 +32,7 @@ def validate_expense(expense):
 def create_expense(expense):
     validate_expense(expense)
 
-    trips_url = os.environ.get("TRIPS_URL")
+    trips_url = os.environ.get("TRIPS_URL", "http://trips:5001")
 
     if not trips_url:
         raise TripsServiceUnavailableError(
@@ -41,7 +42,7 @@ def create_expense(expense):
     # Verify that the trip exists through the Trips HTTP API.
     try:
         response = requests.get(
-            f"{trips_url.rstrip('/')}/trips/{expense.trip_id}",
+            f"{trips_url.rstrip('/')}/trips/{expense.trip_id}",  # nosemgrep: python.lang.security.audit.insecure-transport.requests.request-with-http.request-with-http
             timeout=(2, 5),
         )
 

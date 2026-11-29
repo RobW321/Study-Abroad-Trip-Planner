@@ -1,18 +1,16 @@
 import os
 
-from database import connection
-from database.connection import initialize_database
-
-
-from trips.model import Trip
-from expenses.model import Expense
-from trips.service import create_trip
-from expenses.service import create_expense
 from application.trip_summary import (
-    get_trip_expenses,
     get_total_expenses,
+    get_trip_expenses,
     get_trip_summary,
 )
+from database import connection
+from database.connection import initialize_database
+from expenses.model import Expense
+from expenses.service import create_expense
+from trips.model import Trip
+from trips.service import create_trip
 
 TEST_DATABASE = "test_studytrip.db"
 

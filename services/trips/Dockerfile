@@ -30,4 +30,4 @@ USER appuser
 
 EXPOSE 5001
 
-CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "1", "--threads", "4", "--timeout", "90", "--access-logfile", "-", "--error-logfile", "-", "services.trips.app:app"]
+CMD ["sh", "-c", "python -m services.trips.migrate && exec gunicorn --bind 0.0.0.0:5001 --workers 1 --threads 4 --timeout 90 --access-logfile - --error-logfile - services.trips.app:app"]

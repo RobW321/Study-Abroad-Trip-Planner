@@ -651,6 +651,24 @@ https://rjwon-exstudents2026-expenses.yellowglacier-275215f0.norwayeast.azurecon
 
 ---
 
+## Assignment Constraints and Implementation Deviations
+
+Two external platform restrictions affected the assignment requirements:
+
+### GitHub Actions execution
+
+GitHub blocked workflow jobs from starting because of an account billing restriction, despite the billing dashboard showing no usage charges. A support request was submitted, but the restriction prevented verification of the GitHub-hosted CI/CD workflows.
+
+Application verification was therefore performed locally. This included service tests, coverage checks, linting, API and architecture validation, Docker image builds, and a successful full-stack Docker Compose run. The local checks verified application functionality but do not constitute a successful GitHub Actions CI/CD run. Automated deployment through the workflow remains unverified.
+
+### Azure SQL Database Free Offer
+
+The Azure SQL Database Free Offer was not used because none of the available SQL Server configurations simultaneously satisfied Free Offer compatibility and the subscription's provisioning and policy restrictions.
+
+The databases were instead deployed using regular pay-as-you-go serverless pricing, configured with a 0.5-vCore minimum, 1-vCore maximum, and 60-minute auto-pause delay. This allowed the databases to be provisioned and used by the deployed application.
+
+---
+
 ## 16. Running Locally with Docker Compose
 
 ### Prerequisites

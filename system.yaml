@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./system.schema.json
 student: rjwon.exstudents2026
 prefix: rjwon-exstudents2026
 public_url: https://rjwonexstudents2026ui.z1.web.core.windows.net/
@@ -38,7 +39,7 @@ services:
         description: Path to the legacy SQLite database used by the import script.
     azure:
       container_app: rjwon-exstudents2026-trips
-      sql_database: trips-db
+      sql_database: rjwon-exstudents2026-trips-db
   expenses:
     description: Manages expenses associated with study-abroad trips.
     path: services/expenses
@@ -75,4 +76,4 @@ services:
         '
     azure:
       container_app: rjwon-exstudents2026-expenses
-      sql_database: expenses-db
+      sql_database: rjwon-exstudents2026-expenses-db

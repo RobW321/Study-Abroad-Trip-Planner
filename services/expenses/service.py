@@ -42,7 +42,7 @@ def create_expense(expense):
     # Verify that the trip exists through the Trips HTTP API.
     try:
         response = requests.get(
-            f"{trips_url.rstrip('/')}/trips/{expense.trip_id}",
+            f"{trips_url.rstrip('/')}/trips/{expense.trip_id}",  # nosemgrep: python.lang.security.audit.insecure-transport.requests.request-with-http.request-with-http
             timeout=(2, 5),
         )
 

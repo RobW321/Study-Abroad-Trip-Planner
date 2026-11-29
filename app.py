@@ -2,10 +2,9 @@ import os
 
 from flask import Flask, jsonify
 
+from application.trip_summary import get_trip_summary
 from database.connection import initialize_database
 from trips.service import get_all_trips
-from application.trip_summary import get_trip_summary
-
 
 app = Flask(__name__)
 
@@ -63,6 +62,6 @@ def display_trip(trip_id):
 if __name__ == "__main__":
     initialize_database()
 
-    port = int(os.environ.get("PORT", 5000))
+    port = int(os.environ.get("PORT", "5000"))
 
-    app.run(host="0.0.0.0", port=port)
+    app.run(host="127.0.0.1", port=port)

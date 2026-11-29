@@ -29,4 +29,4 @@ USER appuser
 
 EXPOSE 5002
 
-CMD ["python", "-m", "services.expenses.app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:5002", "--workers", "1", "--threads", "4", "--timeout", "90", "--access-logfile", "-", "--error-logfile", "-", "services.expenses.app:app"]

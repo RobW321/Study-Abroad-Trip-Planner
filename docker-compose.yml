@@ -50,6 +50,30 @@ services:
       - "/scripts/init.sql"
     restart: "no"
 
+  trips-migrate:
+    build:
+      context: .
+      dockerfile: services/trips/Dockerfile
+    environment:
+      DATABASE_URL: "sqlserver://trips_user:${TRIPS_DB_PASSWORD}@sqlserver:1433/TripsDB?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "services.trips.migrate"]
+    restart: "no"
+
+  expenses-migrate:
+    build:
+      context: .
+      dockerfile: services/expenses/Dockerfile
+    environment:
+      DATABASE_URL: "sqlserver://expenses_user:${EXPENSES_DB_PASSWORD}@sqlserver:1433/ExpensesDB?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "services.expenses.migrate"]
+    restart: "no"
+
   trips:
     build:
       context: .
@@ -59,7 +83,7 @@ services:
     environment:
       DATABASE_URL: "sqlserver://trips_user:${TRIPS_DB_PASSWORD}@sqlserver:1433/TripsDB?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
     depends_on:
-      db-init:
+      trips-migrate:
         condition: service_completed_successfully
     healthcheck:
       test:
@@ -84,7 +108,7 @@ services:
       DATABASE_URL: "sqlserver://expenses_user:${EXPENSES_DB_PASSWORD}@sqlserver:1433/ExpensesDB?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
       TRIPS_URL: http://trips:5001
     depends_on:
-      db-init:
+      expenses-migrate:
         condition: service_completed_successfully
       trips:
         condition: service_healthy

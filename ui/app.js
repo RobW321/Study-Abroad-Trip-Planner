@@ -9,13 +9,56 @@ function showMessage(message) {
     document.getElementById("message").textContent = message;
 }
 
+async function fetchWithRetry(url, options = {}, maxAttempts = 7) {
+    const retryableStatuses = [502, 503, 504];
 
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        let response;
+
+        try {
+            response = await fetch(url, options);
+        } catch (error) {
+            if (attempt === maxAttempts) {
+                throw new Error(
+                    "The service is temporarily unavailable. " +
+                    "Please try again in a moment."
+                );
+            }
+
+            console.warn(
+                `Network error. Retrying (${attempt}/${maxAttempts - 1})...`,
+                error
+            );
+        }
+
+        if (response) {
+            if (!retryableStatuses.includes(response.status)) {
+                return response;
+            }
+
+            if (attempt === maxAttempts) {
+                throw new Error(
+                    "The service is taking longer than expected to start. " +
+                    "Please try again in a moment."
+                );
+            }
+
+            console.warn(
+                `Request failed with ${response.status}. ` +
+                `Retrying (${attempt}/${maxAttempts - 1})...`
+            );
+        }
+
+        const delay = 1000 * (2 ** (attempt - 1));
+        await new Promise(resolve => setTimeout(resolve, delay));
+    }
+}
 
 async function loadTrips() {
     console.log("loadTrips() started");
 
     try {
-        const response = await fetch(`${TRIPS_API}/trips`);
+        const response = await fetchWithRetry(`${TRIPS_API}/trips`);
 
         if (!response.ok) {
             throw new Error(`Trips service error: ${response.status}`);
@@ -71,8 +114,8 @@ async function loadTripDetails(tripId) {
 
     try {
         const [tripResponse, expenseResponse] = await Promise.all([
-            fetch(`${TRIPS_API}/trips/${tripId}`),
-            fetch(`${EXPENSES_API}/trips/${tripId}/expenses`)
+            fetchWithRetry(`${TRIPS_API}/trips/${tripId}`),
+            fetchWithRetry(`${EXPENSES_API}/trips/${tripId}/expenses`)
         ]);
 
         console.log("Trips response:", tripResponse.status);

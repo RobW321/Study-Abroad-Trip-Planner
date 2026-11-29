@@ -1,7 +1,6 @@
 import os
 import sqlite3
 
-
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 DATABASE_NAME = os.path.join(DATA_DIR, "studytrip.db")
 

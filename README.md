@@ -332,8 +332,8 @@ Both Container Apps use environment variables to configure their runtime behavio
 
 The database connection strings are stored as Container Apps secrets:
 
-- Trips: `trips-db-connection`
-- Expenses: `expenses-db-connection`
+- Trips: `trips-db-connection-v2`
+- Expenses: `expenses-db-connection-v2`
 
 The `DATABASE_URL` environment variable references the corresponding secret using Azure's `secretref:` syntax.
 
@@ -456,8 +456,8 @@ Its deployment process is:
 The container images are tagged using the commit SHA:
 
 ```text
-ghcr.io/robw321/trips-service:<commit-sha>
-ghcr.io/robw321/expenses-service:<commit-sha>
+ghcr.io/robw321/study-abroad-trip-planner-trips:<commit-sha>
+ghcr.io/robw321/study-abroad-trip-planner-expenses:<commit-sha>
 ```
 
 The Docker build-and-push steps use:
@@ -491,15 +491,13 @@ Azure Container Apps must be able to pull these images. The packages should be c
 
 Both services expose `/health` endpoints.
 
-The CD workflow retries each health endpoint up to 12 times, with a 10-second delay between attempts.
+The CD workflow retries each health endpoint up to 18 times, with a 10-second delay between attempts.
 
 A successful HTTP response indicates that the service is running and can connect to its database. If the health endpoint does not succeed within the retry window, the deployment job fails.
 
 ### Workflow trigger implementation
 
-The current CD workflow uses GitHub's `workflow_run` event to start deployment after the CI workflow completes successfully on `main`.
-
-The assignment guide specifies an alternative architecture in which the CD workflow calls CI through `workflow_call`. The current workflow implementation should be aligned with that requirement before treating the workflow architecture as fully compliant.
+The CD workflow triggers on pushes to `main` and invokes the CI workflow as a reusable workflow through `workflow_call`. Deployment runs only after CI completes successfully.
 
 ---
 
@@ -650,3 +648,68 @@ https://rjwon-exstudents2026-expenses.yellowglacier-275215f0.norwayeast.azurecon
 - The Azure Log Analytics workspace created with the Container Apps environment should be retained.
 - Database passwords and other credentials must never be added to this README or committed to Git.
 - After the initial deployment, application changes should be delivered through the CI/CD pipeline rather than manually updating the deployed application resources.
+
+---
+
+## 16. Running Locally with Docker Compose
+
+### Prerequisites
+
+- Docker Desktop installed and running.
+- Git.
+
+### Setup
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/RobelW321/Study-Abroad-Trip-Planner.git
+   cd Study-Abroad-Trip-Planner
+   ```
+
+2. Create your local environment file:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Open `.env` and replace the placeholder values with strong passwords for:
+
+   - `MSSQL_SA_PASSWORD`
+   - `TRIPS_DB_PASSWORD`
+   - `EXPENSES_DB_PASSWORD`
+
+   Do not commit `.env` or share its contents.
+
+4. Start the application:
+
+   ```bash
+   docker compose up --build
+   ```
+
+   Docker Compose starts SQL Server, initializes the databases and application logins, applies each service's database migrations, and starts the Trips, Expenses, and UI containers.
+
+5. Open the application:
+
+   http://localhost:8080
+
+### Stopping the Application
+
+```bash
+docker compose down
+```
+
+Database data is persisted in the Docker volume, so stopping the containers does not delete your data.
+
+To start the application again, run:
+
+```bash
+docker compose up -d
+```
+
+### Architecture and API Specifications
+
+The architecture is documented in `system.yaml`, validated against `system.schema.json`, and each backend service provides an OpenAPI specification:
+
+- `services/trips/openapi.yaml`
+- `services/expenses/openapi.yaml`

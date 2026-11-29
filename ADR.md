@@ -145,3 +145,18 @@ CI deliberately does not require a live Azure deployment, real Azure SQL databas
 Alternatives considered: Relying only on manual testing was rejected because service-boundary and regression failures could reach production unnoticed. Running the entire test suite against live Azure resources on every change was also rejected because it would increase cost, introduce infrastructure dependencies, and make CI less predictable. Testing only each service independently was insufficient because it would not validate their HTTP integration.
 
 Consequences: The pipeline provides repeatable checks before deployment and catches many regressions, contract issues, and security problems early. The cross-seam test adds confidence that the two services communicate correctly without requiring a full cloud deployment. However, passing CI does not guarantee that the deployed application will work under real Azure conditions. Deployment health checks and manual verification remain necessary, while production-scale performance and resilience require separate testing.
+
+
+## [10]. Defer Asynchronous Processing and Message Brokers
+
+Date: 2026-11-29
+
+Status: Decided
+
+Context: The application currently handles user requests synchronously through the Trips and Expenses services. When the Expenses service needs trip information, it makes a direct HTTP request to the Trips service. This is sufficient for the application's current functionality because operations are short-lived and can return a result directly to the user. However, as the application grows, some operations could become time-consuming or require processing independently of a user's request. Examples might include generating detailed spending reports, importing large expense records, or processing notifications.
+
+Decision: Do not introduce a message broker or background job runner. The application uses direct HTTP communication between services, with request timeouts and explicit error handling for service failures. Operations remain synchronous, and the application does not maintain a queue of pending jobs or run separate background workers. This also follows Assignment 2 §1c, which explicitly excludes message brokers and background job runners from the required architecture.
+
+Alternatives considered: Introducing a message broker such as Azure Service Bus or RabbitMQ, together with a background worker, was considered. This would allow services to publish tasks for asynchronous processing, retry failed jobs, and handle workloads independently of user requests. However, it would introduce additional infrastructure, deployment configuration, monitoring requirements, message lifecycle management, and potential consistency issues. Keeping all operations synchronous was chosen because the current application does not have sufficiently long-running or resource-intensive tasks to justify those costs.
+
+Consequences: The architecture remains simpler, with fewer infrastructure dependencies and a more straightforward request lifecycle. Users receive immediate responses for supported operations, and failures can be handled through the existing HTTP error-handling mechanisms. The trade-off is that long-running operations could eventually increase request latency or exceed HTTP timeouts. A message broker and background worker would become worth building if the application introduced resource-intensive tasks, recurring scheduled work, large imports, or workloads that needed independent retries and processing. At that point, asynchronous processing could improve responsiveness, resilience, and scalability, provided that message idempotency, retry policies, dead-letter handling, and monitoring were also implemented.
